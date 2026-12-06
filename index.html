@@ -533,9 +533,9 @@ async function findTours(name){
  if(!titles.length){try{var s=await wiki({action:'query',list:'search',srsearch:name+' concert tour',srlimit:'25'});var nb=bandKey(name);titles=(s.query.search||[]).map(function(x){return x.title}).filter(function(t){return /tour/i.test(t)})}catch(e){}}
  titles=titles.filter(function(t){return !/^list of/i.test(t)});
  if(titles.length)cachePut(key,titles);return titles}
-function parseDateText(t){
+function parseDateText(t,defYear){
  t=String(t||'').replace(/\[.*?\]/g,'').replace(/\(.*?\)/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
- var y=(t.match(/\b(19[5-9]\d|20\d\d)\b/)||[])[1];if(!y)return '';
+ var y=(t.match(/\b(19[5-9]\d|20\d\d)\b/)||[])[1]||defYear;if(!y)return '';
  var m=-1,mi=t.search(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?/);if(mi>=0)m=MONTHS.indexOf(t.substr(mi,3));
  var iso=t.match(/(\d{4})-(\d{2})-(\d{2})/);if(iso)return iso[0];
  if(m<0)return '';
@@ -553,11 +553,11 @@ function parseTourTables(html){
     for(var r=0;r<rs;r++){var rr=grid[ri+r]=grid[ri+r]||[];for(var c=0;c<cs;c++){rr[col+c]={t:txt,th:cell.tagName==='TH',w:cs}}}col+=cs})});
   var hi=-1,idx={};
   for(var r=0;r<Math.min(grid.length,4)&&hi<0;r++){var row=grid[r]||[];var m={};row.forEach(function(c,i){if(!c)return;var t=norm(c.t);if(/^date/.test(t)&&m.date==null)m.date=i;else if(/^city/.test(t)&&m.city==null)m.city=i;else if(/^country/.test(t)&&m.country==null)m.country=i;else if(/^venue/.test(t)&&m.venue==null)m.venue=i;else if(/^(location|city country)/.test(t)&&m.city==null)m.city=i});if(m.date!=null&&(m.venue!=null||m.city!=null)){hi=r;idx=m}}
-  if(hi<0)return;var section='';
+  if(hi<0)return;var capT=(tb.querySelector('caption')||{}).textContent||'';if(/cancel|postpone/i.test(capT)||(grid[hi]||[]).some(function(c){return c&&/^reason/.test(norm(c.t))}))return;var section='';var yre=/\b(19[5-9]\d|20\d\d)\b/;var cap=tb.querySelector('caption');var defY=((grid[hi][idx.date]||{}).t||'').match(yre)||(cap&&cap.textContent.match(yre));defY=defY?defY[1]:'';
   for(var r2=hi+1;r2<grid.length;r2++){var row2=grid[r2]||[];if(!row2.length)continue;
-   if(row2[0]&&row2[0].w>=Math.max(3,row2.length-1)){section=row2[0].t;continue}
+   if(row2[0]&&row2[0].w>=Math.max(3,row2.length-1)){section=row2[0].t;var sy=section.match(yre);if(sy)defY=sy[1];continue}
    var get=function(k){return idx[k]!=null&&row2[idx[k]]?row2[idx[k]].t:''};
-   var date=parseDateText(get('date'));if(!date)continue;
+   var date=parseDateText(get('date'),defY);if(!date)continue;
    var city=get('city'),country=get('country');
    if(!country&&city.indexOf(',')>0){var p=city.split(',');country=p.slice(1).join(',').trim();city=p[0].trim()}
    var venue=get('venue');if(/^(cancel|postpone)/i.test(venue))continue;
