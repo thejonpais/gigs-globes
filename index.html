@@ -122,6 +122,9 @@ footer.attr a{text-decoration:underline}
 .pin{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.6);font-size:14px;line-height:1}
 .maptog{margin:6px 0;gap:6px}.maptog .chip{padding:4px 10px;font-size:13px}.chip.lt{display:inline-flex;align-items:center;gap:6px;opacity:.5;color:var(--mu)}.chip.lt i{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
 .chip.lt .n{font-size:12px;color:var(--mu)}.chip.lt.on{opacity:1;background:var(--bg3);border-color:var(--c);color:var(--tx)}
+.pacl div[data-i]{padding:10px 12px;min-height:44px}.pacl .pn{font-weight:600}.pacl .tag{font-weight:400;color:var(--ok)}.pacl .acmsg{color:var(--mu);font-size:12.5px;cursor:default;padding:8px 12px}
+.acspin{position:absolute;right:12px;top:50%;width:16px;height:16px;margin-top:-8px;border:2px solid var(--line);border-top-color:var(--ac2);border-radius:50%;animation:acspin .7s linear infinite;pointer-events:none}
+@keyframes acspin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -1005,8 +1008,9 @@ function gamesWidget(el,list,defStadium){
  r();return {refresh:r}}
 
 /* ---- HOTELS ---- */
-function hotelForm(F,isNew){return '<div class="panel"><label class="f">Hotel name</label><input type="text" id="x-name" autocomplete="off" placeholder="e.g. Hotel Schweizerhof Luzern" value="'+esc(F.name||'')+'">'+cityField(F)+pinRow(F)+'<div class="grid2"><div><label class="f">Check-in</label><input type="date" id="x-date" value="'+esc(F.date||'')+'"></div><div><label class="f">Check-out (optional)</label><input type="date" id="x-date2" value="'+esc(F.dateEnd||'')+'"></div></div><label class="f">…or just the year</label><input type="number" inputmode="numeric" id="x-year" placeholder="e.g. 2019" value="'+esc(F.date?'':(F.year||''))+'">'+ratingNote(F,'Highlights / notes','The view, the breakfast, the bartender…')+'</div>'+saveBar(F,isNew)}
+function hotelForm(F,isNew){return '<div class="panel"><label class="f">Hotel name</label><div class="ac"><input type="text" id="x-name" autocomplete="off" placeholder="e.g. Hotel Schweizerhof Luzern" value="'+esc(F.name||'')+'"></div>'+cityField(F)+pinRow(F)+'<div class="grid2"><div><label class="f">Check-in</label><input type="date" id="x-date" value="'+esc(F.date||'')+'"></div><div><label class="f">Check-out (optional)</label><input type="date" id="x-date2" value="'+esc(F.dateEnd||'')+'"></div></div><label class="f">…or just the year</label><input type="number" inputmode="numeric" id="x-year" placeholder="e.g. 2019" value="'+esc(F.date?'':(F.year||''))+'">'+ratingNote(F,'Highlights / notes','The view, the breakfast, the bartender…')+'</div>'+saveBar(F,isNew)}
 function bindHotel(F,isNew){
+ bindPlaceAC('hotels',F);
  var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);starsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('hotels',F);
  $('#x-save').onclick=async function(){var name=$('#x-name').value.trim();if(!name){toast('Enter the hotel name');return}var b=this;b.disabled=true;
   try{await ensureCity(F);var p=readPin(F);if(!p)return;var date=$('#x-date').value;
@@ -1014,8 +1018,9 @@ function bindHotel(F,isNew){
    toast(isNew?'🏨 Hotel added':'Saved');location.hash='#/cat/hotels'}finally{b.disabled=false}}}
 
 /* ---- RESTAURANTS ---- */
-function foodForm(F,isNew){return '<div class="panel"><label class="f">Restaurant</label><input type="text" id="x-name" autocomplete="off" placeholder="e.g. Camellia Grill" value="'+esc(F.name||'')+'">'+cityField(F)+pinRow(F)+'<label class="f">Cuisine</label><input type="text" id="x-cuisine" list="x-cuisines" autocomplete="off" placeholder="e.g. Seafood" value="'+esc(F.cuisine||'')+'"><datalist id="x-cuisines">'+CUISINES.map(function(c){return '<option value="'+esc(c)+'">'}).join('')+'</datalist><div class="grid2"><div><label class="f">Date visited</label><input type="date" id="x-date" value="'+esc(F.date||'')+'"></div><div><label class="f">…or just the year</label><input type="number" inputmode="numeric" id="x-year" placeholder="e.g. 2019" value="'+esc(F.date?'':(F.year||''))+'"></div></div><label class="f">Standout dish</label><input type="text" id="x-dish" autocomplete="off" placeholder="What you\'d order again" value="'+esc(F.dish||'')+'">'+ratingNote(F,'Notes','Who you went with, the vibe, the price…')+'</div>'+saveBar(F,isNew)}
+function foodForm(F,isNew){return '<div class="panel"><label class="f">Restaurant</label><div class="ac"><input type="text" id="x-name" autocomplete="off" placeholder="e.g. Camellia Grill" value="'+esc(F.name||'')+'"></div>'+cityField(F)+pinRow(F)+'<label class="f">Cuisine</label><input type="text" id="x-cuisine" list="x-cuisines" autocomplete="off" placeholder="e.g. Seafood" value="'+esc(F.cuisine||'')+'"><datalist id="x-cuisines">'+CUISINES.map(function(c){return '<option value="'+esc(c)+'">'}).join('')+'</datalist><div class="grid2"><div><label class="f">Date visited</label><input type="date" id="x-date" value="'+esc(F.date||'')+'"></div><div><label class="f">…or just the year</label><input type="number" inputmode="numeric" id="x-year" placeholder="e.g. 2019" value="'+esc(F.date?'':(F.year||''))+'"></div></div><label class="f">Standout dish</label><input type="text" id="x-dish" autocomplete="off" placeholder="What you\'d order again" value="'+esc(F.dish||'')+'">'+ratingNote(F,'Notes','Who you went with, the vibe, the price…')+'</div>'+saveBar(F,isNew)}
 function bindFood(F,isNew){
+ bindPlaceAC('food',F);
  var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);starsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('food',F);
  $('#x-save').onclick=async function(){var name=$('#x-name').value.trim();if(!name){toast('Enter the restaurant name');return}var b=this;b.disabled=true;
   try{await ensureCity(F);var p=readPin(F);if(!p)return;var date=$('#x-date').value;
@@ -1126,6 +1131,99 @@ function statsMore(){
  h+='<h2>🏅 Teams</h2><p class="small muted" style="margin:0">By league</p>'+tallyChips(tally(db.teams,function(t){return t.league||t.sport}),esc)+'<p class="small muted" style="margin:0">Most games seen</p>'+tallyChips(db.teams.map(function(t){return [t.name,(t.games||[]).length]}).filter(function(a){return a[1]}).sort(function(a,b){return b[1]-a[1]}).slice(0,10),esc)+'<p class="small muted">'+c.games+' games logged</p>';
  h+='<h2>🍽️ Restaurants</h2><p class="small muted" style="margin:0">By cuisine</p>'+tallyChips(tally(db.restaurants,function(r){return r.cuisine}),esc)+'<p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.restaurants,cc),flagName)+topRated('food',3);
  return h}
+
+/* ---------- live place typeahead for hotel / restaurant names (OpenStreetMap Photon, Nominatim fallback) ---------- */
+var PLACE_TAGS={
+ hotels:['tourism:hotel','tourism:resort','tourism:motel','tourism:hostel','tourism:guest_house','tourism:apartment','tourism:chalet'],
+ food:['amenity:restaurant','amenity:cafe','amenity:bar','amenity:pub','amenity:fast_food','amenity:biergarten','amenity:ice_cream','amenity:bakery']
+};
+var PLACE_KIND_LABEL={hotel:'Hotel',resort:'Resort',motel:'Motel',hostel:'Hostel',guest_house:'Guest house',apartment:'Apartment',chalet:'Chalet',restaurant:'Restaurant',cafe:'Café',bar:'Bar',pub:'Pub',fast_food:'Fast food',biergarten:'Beer garden',ice_cream:'Ice cream',bakery:'Bakery'};
+var PLACE_ICON={hotels:'🏨',food:'🍽️'};
+function placeFromPhoton(f,kind){
+ var p=f.properties||{},g=(f.geometry||{}).coordinates||[];var tags=PLACE_TAGS[kind].map(function(t){return t.split(':')[1]});
+ if(!p.name||tags.indexOf(p.osm_value)<0)return null;
+ var cc=String(p.countrycode||'').toUpperCase();
+ return {name:p.name,kind:p.osm_value,street:[p.housenumber,p.street].filter(Boolean).join(' '),city:p.city||p.town||p.village||p.district||p.county||'',state:p.state||'',cc:cc,adm:cc==='US'?(STATE_BY_NAME[norm(p.state||'')]||''):'',lat:+g[1],lon:+g[0],osm:p.osm_type&&p.osm_id?p.osm_type+p.osm_id:''}}
+function placeFromNominatim(x,kind){
+ var a=x.address||{};var tags=PLACE_TAGS[kind].map(function(t){return t.split(':')[1]});var cat=x.category||x.class;
+ if(!x.name||tags.indexOf(x.type)<0||(kind==='hotels'?cat!=='tourism':cat!=='amenity'))return null;
+ var cc=String(a.country_code||'').toUpperCase();
+ return {name:x.name,kind:x.type,street:[a.house_number,a.road].filter(Boolean).join(' '),city:a.city||a.town||a.village||a.hamlet||a.suburb||a.municipality||'',state:a.state||'',cc:cc,adm:cc==='US'?(STATE_BY_NAME[norm(a.state||'')]||''):'',lat:+x.lat,lon:+x.lon,osm:(x.osm_type||'')[0]?({node:'N',way:'W',relation:'R'})[x.osm_type]+x.osm_id:'',cuisine:(x.extratags||{}).cuisine||''}}
+function placeCity(p){
+ var c=p.city?findCity(p.city,p.cc,p.adm):null;
+ if(c&&hav(p.lat,p.lon,c.lat,c.lon)<40)return cityObj(c);
+ if(p.city)return {key:norm(p.city)+'|'+(p.cc||''),name:p.city,cc:p.cc||'',adm:p.adm||'',lat:p.lat,lon:p.lon};
+ var n=nearestCity(p.lat,p.lon,20);if(n&&(!p.cc||n.cc===p.cc))return cityObj(n);
+ if(c)return cityObj(c);
+ return null}
+function placeSubtitle(p){var loc=[p.city,p.cc==='US'?(p.adm||p.state):'',p.cc?ccName(p.cc):''].filter(Boolean);var seen={};loc=loc.filter(function(x){var k=norm(x);if(seen[k])return false;seen[k]=1;return true});
+ return [p.street,loc.join(', ')].filter(Boolean).join(' · ')}
+function titleCase(s){return String(s||'').split(/[;,_]/)[0].trim().replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
+async function fetchPlaces(kind,q,city,signal){
+ var tags=PLACE_TAGS[kind].map(function(t){return '&osm_tag='+t}).join('');
+ var bias=city&&typeof city.lat==='number'?'&lat='+city.lat+'&lon='+city.lon:'';
+ async function photon(query){var r=await getJSON('https://photon.komoot.io/api/?limit=30&lang=en&q='+encodeURIComponent(query)+tags+bias,{signal:signal});return ((r&&r.features)||[]).map(function(f){return placeFromPhoton(f,kind)}).filter(Boolean)}
+ var out=[],failed=false;
+ try{out=await photon(q)}catch(e){if(e&&e.name==='AbortError')throw e;failed=true}
+ if(city&&city.name&&!failed){try{var loc=await photon(q+' in '+city.name);out=loc.concat(out)}catch(e){if(e&&e.name==='AbortError')throw e}}
+ if(failed||!out.length){
+  try{var nq=q+(city&&city.name?' in '+city.name:'');var r=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&limit=20&q='+encodeURIComponent(nq),{signal:signal});
+   var nm=(r||[]).map(function(x){return placeFromNominatim(x,kind)}).filter(Boolean);if(nm.length)out=nm.concat(out)}catch(e){if(e&&e.name==='AbortError')throw e}}
+ // de-dup, then rank: near the chosen city first, then name relevance
+ var seen={},list=[];out.forEach(function(p){var k=norm(p.name)+'|'+p.lat.toFixed(3)+'|'+p.lon.toFixed(3);if(seen[k])return;seen[k]=1;list.push(p)});
+ var nq2=norm(q);
+ list.forEach(function(p,i){var n=norm(p.name);p._rel=n===nq2?0:(n.indexOf(nq2)===0?1:(n.split(' ').some(function(w){return w.indexOf(nq2)===0})?2:3));p._i=i;p._d=bias?hav(city.lat,city.lon,p.lat,p.lon):0});
+ list.sort(function(a,b){if(bias){var an=a._d<=40?0:1,bn=b._d<=40?0:1;if(an!==bn)return an-bn;if(!an&&a._rel!==b._rel)return a._rel-b._rel;if(!an)return a._d-b._d}return a._rel-b._rel||a._i-b._i});
+ return list.slice(0,8)}
+function placeAC(input,kind,F,onPick){
+ var wrap=input.parentNode;if(!wrap.classList.contains('ac'))wrap.classList.add('ac');
+ var box=document.createElement('div');box.className='acl pacl';box.style.display='none';box.setAttribute('role','listbox');wrap.appendChild(box);
+ var spin=document.createElement('span');spin.className='acspin';spin.style.display='none';spin.setAttribute('aria-label','Searching');wrap.appendChild(spin);
+ var items=[],hl=-1,seq=0,ctl=null,timer=null,picked='';
+ function close(){box.style.display='none';hl=-1}
+ function loading(on){spin.style.display=on?'block':'none'}
+ function render(msg){
+  if(msg){box.innerHTML='<div class="acmsg">'+esc(msg)+'</div>';box.style.display='block';return}
+  if(!items.length){close();return}
+  box.innerHTML=items.map(function(it,i){return '<div data-i="'+i+'" role="option"'+(i===hl?' class="hl"':'')+'>'+it.html+'</div>'}).join('')+'<div class="acmsg tiny">Places © OpenStreetMap contributors · or keep typing your own</div>';
+  box.style.display='block';
+  $$('div[data-i]',box).forEach(function(el){el.onmousedown=function(e){e.preventDefault()};el.onclick=function(){pick(+el.getAttribute('data-i'))}})}
+ function pick(i){var it=items[i];if(!it)return;close();picked=it.logged?it.logged.name:it.place.name;onPick(it)}
+ function local(q){var nq=norm(q);return catList(kind).filter(function(x){return x.name&&norm(x.name).indexOf(nq)>=0}).slice(0,3).map(function(x){return {logged:x,html:'<div class="pn">✅ '+esc(x.name)+' <small class="tag">already logged</small></div><small>'+esc([x.city?cityLabel(x.city):'',kind==='food'?x.cuisine:''].filter(Boolean).join(' · '))+'</small>'}})}
+ async function run(){var my=++seq;var q=input.value.trim();
+  if(ctl){try{ctl.abort()}catch(e){}}
+  if(q.length<3){items=[];loading(false);close();return}
+  var loc=local(q);items=loc;if(loc.length)render();
+  loading(true);ctl=window.AbortController?new AbortController():null;
+  var res=null,err=false;
+  try{res=await fetchPlaces(kind,q,F.city&&typeof F.city.lat==='number'?F.city:null,ctl&&ctl.signal)}catch(e){if(e&&e.name==='AbortError')return;err=true}
+  if(my!==seq)return;loading(false);
+  var seenL={};loc.forEach(function(l){seenL[norm(l.logged.name)]=1});
+  items=loc.concat((res||[]).map(function(p){return {place:p,html:'<div class="pn">'+PLACE_ICON[kind]+' '+esc(p.name)+' <small class="tag">'+(PLACE_KIND_LABEL[p.kind]||'')+'</small></div><small>'+esc(placeSubtitle(p))+'</small>'}}));
+  if(!items.length){render(err?'Search unavailable — keep typing the name yourself.':'No matches found — keep typing to use your own name.');return}
+  hl=-1;render()}
+ input.addEventListener('input',function(){clearTimeout(timer);timer=setTimeout(run,320)});
+ input.addEventListener('focus',function(){if(input.value.trim().length>=3&&input.value!==picked){clearTimeout(timer);timer=setTimeout(run,50)}});
+ input.addEventListener('blur',function(){setTimeout(function(){close();loading(false)},180)});
+ input.addEventListener('keydown',function(e){
+  if(box.style.display==='none')return;
+  if(e.key==='ArrowDown'){hl=Math.min(items.length-1,hl+1);render();e.preventDefault()}
+  else if(e.key==='ArrowUp'){hl=Math.max(0,hl-1);render();e.preventDefault()}
+  else if(e.key==='Enter'){if(hl>=0){e.preventDefault();pick(hl)}else close()}
+  else if(e.key==='Escape')close()});
+ document.addEventListener('click',function(e){if(e.target!==input&&!box.contains(e.target))close()});
+}
+async function cuisineFor(p){if(p.cuisine)return p.cuisine;if(!p.osm)return '';try{var r=await getJSON('https://nominatim.openstreetmap.org/lookup?format=json&extratags=1&osm_ids='+encodeURIComponent(p.osm));return (r&&r[0]&&r[0].extratags&&r[0].extratags.cuisine)||''}catch(e){return ''}}
+function bindPlaceAC(kind,F){
+ placeAC($('#x-name'),kind,F,async function(it){
+  if(it.logged){var L=it.logged;if(confirm('“'+L.name+'” is already in your list. Open it to edit?')){location.hash='#/catedit/'+kind+'/'+L.id;return}
+   $('#x-name').value=L.name;return}
+  var p=it.place;F.exact=true;
+  $('#x-name').value=p.name;
+  var c=placeCity(p);if(c){F.city=c;$('#x-city').value=cityLabel(c)}
+  if(typeof p.lat==='number'&&!isNaN(p.lat)){$('#x-lat').value=p.lat.toFixed(5);$('#x-lon').value=p.lon.toFixed(5);var m=$('#x-pinmsg');if(m)m.textContent='📍 Pin set from the place you picked.'}
+  if(kind==='food'){var cf=$('#x-cuisine');if(cf&&!cf.value.trim()){var cu=await cuisineFor(p);if(cu&&!cf.value.trim())cf.value=titleCase(cu)}}}
+ )}
 
 /* ---------- similar artists ---------- */
 async function similarFor(b){
