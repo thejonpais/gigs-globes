@@ -125,6 +125,17 @@ footer.attr a{text-decoration:underline}
 .pacl div[data-i]{padding:10px 12px;min-height:44px}.pacl .pn{font-weight:600}.pacl .tag{font-weight:400;color:var(--ok)}.pacl .acmsg{color:var(--mu);font-size:12.5px;cursor:default;padding:8px 12px}
 .acspin{position:absolute;right:12px;top:50%;width:16px;height:16px;margin-top:-8px;border:2px solid var(--line);border-top-color:var(--ac2);border-radius:50%;animation:acspin .7s linear infinite;pointer-events:none}
 @keyframes acspin{to{transform:rotate(360deg)}}
+.hsd .hs,.hpick .hs{position:relative;display:inline-block;line-height:1}
+.hsd .hs .bg,.hpick .hs .bg{color:#3a4152}
+.hsd .hs .fg,.hpick .hs .fg{position:absolute;left:0;top:0;overflow:hidden;white-space:nowrap;color:var(--gold)}
+.hsd .srn{font-size:12px;color:var(--mu);margin-left:3px;letter-spacing:0}
+.hpick{display:inline-flex;gap:2px;vertical-align:middle}
+.hp{position:relative;display:inline-block;width:40px;height:44px;font-size:34px;line-height:44px;text-align:center}
+.hp .hh{position:absolute;top:0;bottom:0;width:50%;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hp .hh.l{left:0}.hp .hh.r{right:0}
+.rval{display:inline-block;margin-left:8px;font-weight:700;color:var(--gold);vertical-align:middle;white-space:nowrap}
+.hclear{vertical-align:middle;margin-left:4px;padding:8px 6px;font-size:13px}
+#x-stars{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 </style>
 </head>
 <body>
@@ -159,7 +170,9 @@ var MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','d
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function fmtDate(s){if(!s)return '';var p=String(s).split('-');if(p.length<3)return p[0];return MON[+p[1]-1]+' '+(+p[2])+', '+p[0]}
 function yearOf(sh){return sh.date?+String(sh.date).slice(0,4):(sh.year?+sh.year:0)}
-function stars(n){n=+n||0;return n?'<span class="sstar">'+'★'.repeat(n)+'</span>':''}
+function stars(n){n=+n||0;if(!n)return '';if(n===Math.round(n)&&n<=5&&n>=1)return '<span class="sstar">'+'★'.repeat(n)+'</span>';
+ var h='<span class="sstar hsd" aria-label="'+n+' out of 5">';for(var i=1;i<=5;i++){var f=n>=i?100:(n>=i-0.5?50:0);h+='<span class="hs"><span class="bg">★</span>'+(f?'<span class="fg" style="width:'+f+'%">★</span>':'')+'</span>'}
+ return h+' <span class="srn">'+n+'</span></span>'}
 
 /* ---------- storage ---------- */
 var mem={};
@@ -170,7 +183,9 @@ var store={
 };
 var DEF_PREFS={concertCities:true,homeAreas:[{name:'Jacksonville / St. Augustine',lat:30.10,lon:-81.50,r:50},{name:'Orlando',lat:28.538,lon:-81.379,r:40}],watch:[],showSort:'date'};
 var db=store.get('gg.data',null)||{shows:[],cities:[],bucket:[],prefs:{}};
-db.shows=db.shows||[];db.cities=db.cities||[];db.bucket=db.bucket||[];['hotels','stadiums','teams','restaurants'].forEach(function(k){if(!Array.isArray(db[k]))db[k]=[]});db.prefs=Object.assign({},DEF_PREFS,db.prefs||{});
+db.shows=db.shows||[];db.cities=db.cities||[];db.bucket=db.bucket||[];['hotels','stadiums','teams','restaurants'].forEach(function(k){if(!Array.isArray(db[k]))db[k]=[]});
+function normRatings(d){['hotels','stadiums','restaurants'].forEach(function(k){(d[k]||[]).forEach(function(x){if(x&&x.rating!=null&&typeof x.rating!=='number'){var v=+x.rating;x.rating=isNaN(v)?0:v}})})}
+normRatings(db);db.prefs=Object.assign({},DEF_PREFS,db.prefs||{});
 var IVC={};
 function save(){db.updated=new Date().toISOString();store.set('gg.data',db);D=null;IVC={}}
 function key(name){return String(store.get('gg.key.'+name,'')||'').trim()}
@@ -660,6 +675,16 @@ async function mbEventInfo(id){
  if(pl){place=pl.place.name;try{var p=await mb('place/'+pl.place.id);var co=p.coordinates;var lat=co?+co.latitude:null,lon=co?+co.longitude:null;city=await resolveCity(p.area&&p.area.name||'', '', lat, lon)}catch(er){}}
  return {name:e.name,date:ls.begin&&ls.begin.length===10?ls.begin:'',year:ls.begin?ls.begin.slice(0,4):'',artists:arts,place:place,city:city}}
 
+/* half-star rating picker (0.5 – 5, tap left half of a star for .5) */
+function halfStarsInput(el,val,onCh){val=+val||0;
+ function r(){var h='<div class="hpick" role="slider" aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="'+val+'">';
+  for(var i=1;i<=5;i++){var f=val>=i?100:(val>=i-0.5?50:0);
+   h+='<span class="hp"><span class="hs"><span class="bg">★</span>'+(f?'<span class="fg" style="width:'+f+'%">★</span>':'')+'</span><button type="button" class="hh l" data-s="'+(i-0.5)+'" aria-label="'+(i-0.5)+' stars"></button><button type="button" class="hh r" data-s="'+i+'" aria-label="'+i+' stars"></button></span>'}
+  h+='</div><span class="rval" id="x-rval">'+(val?val+' / 5':'Not rated')+'</span>'+(val?' <button type="button" class="linkbtn tiny hclear" data-s="0">clear</button>':'');
+  el.innerHTML=h;
+  $$('button',el).forEach(function(b){b.onclick=function(){val=+b.getAttribute('data-s');onCh(val);r()}})}
+ r()}
+
 /* ---------- add: festival ---------- */
 function festStart(body,q){
  var fests=VENUES.filter(function(v){return v.fest});
@@ -926,7 +951,7 @@ routes.cat=function(seg,q){
   var nq=norm(S.q),box=$('#clist');
   if(mode==='mine'){
    var l=list.filter(function(it){if(!nq)return true;return norm([it.name,it.cuisine,it.dish,it.league,it.sport,it.stadium,it.note,it.city&&it.city.name,it.city&&ccName(it.city.cc),(it.games||[]).map(function(g){return [g.opp,g.stadium].join(' ')}).join(' ')].join(' ')).indexOf(nq)>=0});
-   l.sort(function(a,b){if(S.sort==='az')return a.name.localeCompare(b.name);if(S.sort==='rating')return (b.rating||0)-(a.rating||0)||a.name.localeCompare(b.name);return String(itemDate(type,b)).localeCompare(String(itemDate(type,a)))||a.name.localeCompare(b.name)});
+   l.sort(function(a,b){if(S.sort==='az')return a.name.localeCompare(b.name);if(S.sort==='rating')return (+b.rating||0)-(+a.rating||0)||a.name.localeCompare(b.name);return String(itemDate(type,b)).localeCompare(String(itemDate(type,a)))||a.name.localeCompare(b.name)});
    if(!list.length){box.innerHTML='<div class="empty">Nothing here yet. '+(dirType?'Tap <b>Browse</b> to pick from the directory, or ':'Tap ')+'<b>+ Add</b> to log your first '+C.one+'.</div>';return}
    box.innerHTML='<p class="muted small">'+l.length+' of '+list.length+'</p><div class="list">'+(l.map(function(it){return catItemHTML(type,it)}).join('')||'<div class="empty">No matches.</div>')+'</div>';
   }else{
@@ -1011,20 +1036,20 @@ function gamesWidget(el,list,defStadium){
 function hotelForm(F,isNew){return '<div class="panel"><label class="f">Hotel name</label><div class="ac"><input type="text" id="x-name" autocomplete="off" placeholder="e.g. Hotel Schweizerhof Luzern" value="'+esc(F.name||'')+'"></div>'+cityField(F)+pinRow(F)+'<div class="grid2"><div><label class="f">Check-in</label><input type="date" id="x-date" value="'+esc(F.date||'')+'"></div><div><label class="f">Check-out (optional)</label><input type="date" id="x-date2" value="'+esc(F.dateEnd||'')+'"></div></div><label class="f">…or just the year</label><input type="number" inputmode="numeric" id="x-year" placeholder="e.g. 2019" value="'+esc(F.date?'':(F.year||''))+'">'+ratingNote(F,'Highlights / notes','The view, the breakfast, the bartender…')+'</div>'+saveBar(F,isNew)}
 function bindHotel(F,isNew){
  bindPlaceAC('hotels',F);
- var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);starsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('hotels',F);
+ var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);halfStarsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('hotels',F);
  $('#x-save').onclick=async function(){var name=$('#x-name').value.trim();if(!name){toast('Enter the hotel name');return}var b=this;b.disabled=true;
   try{await ensureCity(F);var p=readPin(F);if(!p)return;var date=$('#x-date').value;
-   upsertItem('hotels',{id:F.id||uid(),name:name,city:F.city||null,lat:p.lat,lon:p.lon,date:date,dateEnd:date?$('#x-date2').value:'',year:date?'':($('#x-year').value?+$('#x-year').value:''),rating:F.rating||0,note:$('#x-note').value.trim(),added:F.added||isoNow()});
+   upsertItem('hotels',{id:F.id||uid(),name:name,city:F.city||null,lat:p.lat,lon:p.lon,date:date,dateEnd:date?$('#x-date2').value:'',year:date?'':($('#x-year').value?+$('#x-year').value:''),rating:cleanRating(F.rating),note:$('#x-note').value.trim(),added:F.added||isoNow()});
    toast(isNew?'🏨 Hotel added':'Saved');location.hash='#/cat/hotels'}finally{b.disabled=false}}}
 
 /* ---- RESTAURANTS ---- */
 function foodForm(F,isNew){return '<div class="panel"><label class="f">Restaurant</label><div class="ac"><input type="text" id="x-name" autocomplete="off" placeholder="e.g. Camellia Grill" value="'+esc(F.name||'')+'"></div>'+cityField(F)+pinRow(F)+'<label class="f">Cuisine</label><input type="text" id="x-cuisine" list="x-cuisines" autocomplete="off" placeholder="e.g. Seafood" value="'+esc(F.cuisine||'')+'"><datalist id="x-cuisines">'+CUISINES.map(function(c){return '<option value="'+esc(c)+'">'}).join('')+'</datalist><div class="grid2"><div><label class="f">Date visited</label><input type="date" id="x-date" value="'+esc(F.date||'')+'"></div><div><label class="f">…or just the year</label><input type="number" inputmode="numeric" id="x-year" placeholder="e.g. 2019" value="'+esc(F.date?'':(F.year||''))+'"></div></div><label class="f">Standout dish</label><input type="text" id="x-dish" autocomplete="off" placeholder="What you\'d order again" value="'+esc(F.dish||'')+'">'+ratingNote(F,'Notes','Who you went with, the vibe, the price…')+'</div>'+saveBar(F,isNew)}
 function bindFood(F,isNew){
  bindPlaceAC('food',F);
- var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);starsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('food',F);
+ var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);halfStarsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('food',F);
  $('#x-save').onclick=async function(){var name=$('#x-name').value.trim();if(!name){toast('Enter the restaurant name');return}var b=this;b.disabled=true;
   try{await ensureCity(F);var p=readPin(F);if(!p)return;var date=$('#x-date').value;
-   upsertItem('food',{id:F.id||uid(),name:name,city:F.city||null,lat:p.lat,lon:p.lon,cuisine:$('#x-cuisine').value.trim(),date:date,year:date?'':($('#x-year').value?+$('#x-year').value:''),rating:F.rating||0,dish:$('#x-dish').value.trim(),note:$('#x-note').value.trim(),added:F.added||isoNow()});
+   upsertItem('food',{id:F.id||uid(),name:name,city:F.city||null,lat:p.lat,lon:p.lon,cuisine:$('#x-cuisine').value.trim(),date:date,year:date?'':($('#x-year').value?+$('#x-year').value:''),rating:cleanRating(F.rating),dish:$('#x-dish').value.trim(),note:$('#x-note').value.trim(),added:F.added||isoNow()});
    toast(isNew?'🍽️ Restaurant added':'Saved');location.hash='#/cat/food'}finally{b.disabled=false}}}
 
 /* ---- STADIUMS ---- */
@@ -1043,7 +1068,7 @@ function renderStadiumXref(F,isNew){var el=$('#x-xref');if(!el)return;var here=s
 function fillStadium(F,s){F.ref=s.ref;F.name=s.name;F.sport=s.sport;F.league=s.groups[0];F.city=dirCity(s);F.lat=s.lat;F.lon=s.lon;F.exact=true;
  setVal('#x-name',s.name);setVal('#x-sport',s.sport);setVal('#x-league',s.groups[0]);setVal('#x-city',cityLabel(F.city));setVal('#x-lat',s.lat);setVal('#x-lon',s.lon);$('#x-pinmsg').textContent='Pin filled from the directory.'}
 function bindStadium(F,isNew){
- F.visits=F.visits||[];var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);starsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('stadiums',F);
+ F.visits=F.visits||[];var pin=bindPin(F,function(){return $('#x-name').value.trim()});bindCityField(F,pin);halfStarsInput($('#x-stars'),F.rating||0,function(v){F.rating=v});bindDelete('stadiums',F);
  visitsWidget($('#x-visits'),F.visits);renderStadiumXref(F,isNew);
  attachAC($('#x-name'),stadiumSource,function(it){if(it.mine&&isNew){location.hash='#/catedit/stadiums/'+it.mine.id;toast('Already in your list — opening it');return}if(it.dir)fillStadium(F,it.dir);renderStadiumXref(F,isNew)});
  $('#x-name').addEventListener('input',function(){F.ref=''});
@@ -1051,7 +1076,7 @@ function bindStadium(F,isNew){
   try{var dir=F.ref?STAD_BY_REF[F.ref]:stadByName(name);if(dir&&!F.ref){F.ref=dir.ref;if(!F.city)F.city=dirCity(dir)}
    await ensureCity(F);var p=readPin(F);if(!p)return;if(p.lat===null&&dir){p={lat:dir.lat,lon:dir.lon}}
    var visits=F.visits.map(function(v){return {date:v.date||'',year:v.date?'':(v.year||''),note:(v.note||'').trim()}}).filter(function(v){return v.date||v.year||v.note});
-   var it={id:F.id||uid(),ref:F.ref||'',name:name,sport:$('#x-sport').value.trim(),league:$('#x-league').value.trim(),city:F.city||null,lat:p.lat,lon:p.lon,visits:visits,rating:F.rating||0,note:$('#x-note').value.trim(),added:F.added||isoNow()};
+   var it={id:F.id||uid(),ref:F.ref||'',name:name,sport:$('#x-sport').value.trim(),league:$('#x-league').value.trim(),city:F.city||null,lat:p.lat,lon:p.lon,visits:visits,rating:cleanRating(F.rating),note:$('#x-note').value.trim(),added:F.added||isoNow()};
    if(isNew){var ex=myStadium(stadKeyOf(it));if(ex){ex.visits=(ex.visits||[]).concat(visits);if(it.rating&&!ex.rating)ex.rating=it.rating;if(it.note)ex.note=(ex.note?ex.note+'\n':'')+it.note;save();toast('Added to your existing '+ex.name);location.hash='#/cat/stadiums';return}}
    upsertItem('stadiums',it);toast(isNew?'🏟️ Stadium added':'Saved');location.hash='#/cat/stadiums'}finally{b.disabled=false}}}
 
@@ -1122,14 +1147,14 @@ routes.catedit=function(seg,q){
 /* ---- stats: Stays & sports ---- */
 function tally(list,fn){var m={};list.forEach(function(x){var k=fn(x);if(!k)return;m[k]=(m[k]||0)+1});return Object.keys(m).map(function(k){return [k,m[k]]}).sort(function(a,b){return b[1]-a[1]||a[0].localeCompare(b[0])})}
 function tallyChips(arr,fmt){return arr.length?'<div class="chips">'+arr.map(function(a){return '<span class="chip">'+fmt(a[0])+' · '+a[1]+'</span>'}).join('')+'</div>':'<p class="muted small" style="margin:4px 0">Nothing logged yet.</p>'}
-function topRated(type,n){var l=catList(type).filter(function(x){return x.rating}).sort(function(a,b){return b.rating-a.rating||a.name.localeCompare(b.name)}).slice(0,n);return l.length?'<div class="list">'+l.map(function(it){return catItemHTML(type,it)}).join('')+'</div>':''}
+function topRated(type,n){var l=catList(type).filter(function(x){return x.rating}).sort(function(a,b){return (+b.rating)-(+a.rating)||a.name.localeCompare(b.name)}).slice(0,n);return l.length?'<div class="list">'+l.map(function(it){return catItemHTML(type,it)}).join('')+'</div>':''}
 function statsMore(){
  var c=collectCounts();var cc=function(it){return it.city&&it.city.cc?it.city.cc:''};var flagName=function(k){return flag(k)+' '+esc(ccName(k))};
  var h='<div class="tiles t4"><a class="tile" href="#/cat/hotels"><b>'+c.hotels+'</b><span>Hotels</span></a><a class="tile" href="#/cat/stadiums"><b>'+c.stadiums+'</b><span>Stadiums</span></a><a class="tile" href="#/cat/teams"><b>'+c.teams+'</b><span>Teams</span></a><a class="tile" href="#/cat/food"><b>'+c.food+'</b><span>Restaurants</span></a></div>';
- h+='<h2>🏨 Hotels</h2><p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.hotels,cc),flagName)+topRated('hotels',3);
- h+='<h2>🏟️ Stadiums</h2><p class="small muted" style="margin:0">By league</p>'+tallyChips(tally(db.stadiums,function(s){return s.league||s.sport}),esc)+'<p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.stadiums,cc),flagName)+'<p class="small muted">'+c.iconic+' of '+STAD.length+' directory venues visited · '+db.stadiums.reduce(function(n,s){return n+(s.visits||[]).length},0)+' visits logged</p>'+topRated('stadiums',3);
+ h+='<h2>🏨 Hotels</h2><p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.hotels,cc),flagName)+(avgRating(db.hotels)?'<p class="small muted">'+avgRating(db.hotels)+'</p>':'')+topRated('hotels',3);
+ h+='<h2>🏟️ Stadiums</h2><p class="small muted" style="margin:0">By league</p>'+tallyChips(tally(db.stadiums,function(s){return s.league||s.sport}),esc)+'<p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.stadiums,cc),flagName)+'<p class="small muted">'+c.iconic+' of '+STAD.length+' directory venues visited · '+db.stadiums.reduce(function(n,s){return n+(s.visits||[]).length},0)+' visits logged</p>'+(avgRating(db.stadiums)?'<p class="small muted">'+avgRating(db.stadiums)+'</p>':'')+topRated('stadiums',3);
  h+='<h2>🏅 Teams</h2><p class="small muted" style="margin:0">By league</p>'+tallyChips(tally(db.teams,function(t){return t.league||t.sport}),esc)+'<p class="small muted" style="margin:0">Most games seen</p>'+tallyChips(db.teams.map(function(t){return [t.name,(t.games||[]).length]}).filter(function(a){return a[1]}).sort(function(a,b){return b[1]-a[1]}).slice(0,10),esc)+'<p class="small muted">'+c.games+' games logged</p>';
- h+='<h2>🍽️ Restaurants</h2><p class="small muted" style="margin:0">By cuisine</p>'+tallyChips(tally(db.restaurants,function(r){return r.cuisine}),esc)+'<p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.restaurants,cc),flagName)+topRated('food',3);
+ h+='<h2>🍽️ Restaurants</h2><p class="small muted" style="margin:0">By cuisine</p>'+tallyChips(tally(db.restaurants,function(r){return r.cuisine}),esc)+'<p class="small muted" style="margin:0">By country</p>'+tallyChips(tally(db.restaurants,cc),flagName)+(avgRating(db.restaurants)?'<p class="small muted">'+avgRating(db.restaurants)+'</p>':'')+topRated('food',3);
  return h}
 
 /* ---------- live place typeahead for hotel / restaurant names (OpenStreetMap Photon, Nominatim fallback) ---------- */
@@ -1224,6 +1249,9 @@ function bindPlaceAC(kind,F){
   if(typeof p.lat==='number'&&!isNaN(p.lat)){$('#x-lat').value=p.lat.toFixed(5);$('#x-lon').value=p.lon.toFixed(5);var m=$('#x-pinmsg');if(m)m.textContent='📍 Pin set from the place you picked.'}
   if(kind==='food'){var cf=$('#x-cuisine');if(cf&&!cf.value.trim()){var cu=await cuisineFor(p);if(cu&&!cf.value.trim())cf.value=titleCase(cu)}}}
  )}
+
+function cleanRating(v){v=+v||0;if(!(v>0))return 0;return Math.min(5,Math.round(v*2)/2)}
+function avgRating(list){var r=list.map(function(x){return +x.rating||0}).filter(function(x){return x>0});if(!r.length)return '';var a=r.reduce(function(s,x){return s+x},0)/r.length;return 'Average rating '+(Math.round(a*10)/10)+' / 5 · '+r.length+' rated'}
 
 /* ---------- similar artists ---------- */
 async function similarFor(b){
@@ -1326,7 +1354,7 @@ routes.settings=function(){
  $('#imp').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{var x=JSON.parse(rd.result);if(x.app!=='gigs-globes'||!Array.isArray(x.shows))throw new Error('Not a Gigs & Globes backup');
    var NEWK=['hotels','stadiums','teams','restaurants'];var missing=NEWK.filter(function(k){return !Array.isArray(x[k])});var cnt=NEWK.filter(function(k){return Array.isArray(x[k])}).map(function(k){return x[k].length+' '+k}).join(', ');
    if(!confirm('Replace your current data with this backup ('+x.shows.length+' shows, '+(x.cities||[]).length+' cities'+(cnt?', '+cnt:'')+')?'+(missing.length?'\n\nThis older backup has no '+missing.join(', ')+', so the ones you have now will be kept.':'')))return;
-   var old=db;var nd={shows:x.shows,cities:Array.isArray(x.cities)?x.cities:[],bucket:Array.isArray(x.bucket)?x.bucket:[],prefs:Object.assign({},DEF_PREFS,x.prefs||{})};NEWK.forEach(function(k){nd[k]=Array.isArray(x[k])?x[k]:(old[k]||[])});db=nd;save();store.del('gg.c.up');toast('✓ Backup imported');location.hash='#/dash'}catch(e){alert('Import failed: '+e.message)}};rd.readAsText(f)};
+   var old=db;var nd={shows:x.shows,cities:Array.isArray(x.cities)?x.cities:[],bucket:Array.isArray(x.bucket)?x.bucket:[],prefs:Object.assign({},DEF_PREFS,x.prefs||{})};NEWK.forEach(function(k){nd[k]=Array.isArray(x[k])?x[k]:(old[k]||[])});db=nd;normRatings(db);save();store.del('gg.c.up');toast('✓ Backup imported');location.hash='#/dash'}catch(e){alert('Import failed: '+e.message)}};rd.readAsText(f)};
  $('#wipe').onclick=function(){if(!confirm('Delete ALL shows, cities, hotels, stadiums, teams, restaurants and bucket list from this browser? Export a backup first if unsure.'))return;db={shows:[],cities:[],bucket:[],hotels:[],stadiums:[],teams:[],restaurants:[],prefs:Object.assign({},DEF_PREFS)};save();toast('All data deleted');location.hash='#/dash'};
 };
 
