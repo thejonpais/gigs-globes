@@ -137,6 +137,8 @@ footer.attr a{text-decoration:underline}
 .hclear{vertical-align:middle;margin-left:4px;padding:8px 6px;font-size:13px}
 #x-stars{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .syncdot{width:11px;height:11px;border-radius:50%;display:inline-block;background:#6b7280}.syncdot.ok{background:#2fbf71}.syncdot.busy{background:#f5b301}.syncdot.off-line{background:#ff6b57}
+.genbtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:10px 0 4px;background:linear-gradient(90deg,rgba(255,79,139,.22),rgba(245,179,1,.18));border-color:var(--ac);font-size:16px}
+.gen-card .row{gap:6px}
 </style>
 </head>
 <body>
@@ -669,6 +671,7 @@ routes.dash=function(){
  if(!db.shows.length&&!db.cities.length)h+='<div class="notice"><b>Welcome to Gigs &amp; Globes!</b> Start by adding a concert or festival you\'ve been to (the + button), or mark cities you\'ve visited in <a href="#/places" style="text-decoration:underline">Places</a>. Everything works without any API keys; keys in <a href="#/settings" style="text-decoration:underline">Settings</a> unlock upcoming-concert alerts.</div>';
  h+='<div class="tiles"><a class="tile" href="#/shows"><b>'+db.shows.length+'</b><span>Shows</span></a><a class="tile" href="#/stats/bands"><b>'+d.bandList.length+'</b><span>Bands</span></a><a class="tile" href="#/stats/venues"><b>'+d.venueList.length+'</b><span>Venues</span></a><a class="tile" href="#/stats/cities"><b>'+d.cityList.length+'</b><span>Cities</span></a><a class="tile" href="#/stats/countries"><b>'+d.countryList.length+'</b><span>Countries</span></a></div>';
  h+='<div class="tiles t4" style="margin-top:10px"><a class="tile" href="#/cat/hotels"><b>'+db.hotels.length+'</b><span>Hotels</span></a><a class="tile" href="#/cat/stadiums"><b>'+db.stadiums.length+'</b><span>Stadiums</span></a><a class="tile" href="#/cat/teams"><b>'+db.teams.length+'</b><span>Teams</span></a><a class="tile" href="#/cat/food"><b>'+db.restaurants.length+'</b><span>Restaurants</span></a></div>';
+ h+='<a class="btn genbtn" href="#/gen" style="margin-top:10px">✨ Restaurant Generator <span class="small">· find great places near you</span></a>';
  h+='<h2>Visited vs. remaining</h2>';
  h+=pbar('Countries',d.countries195.length,195,'UN members + observers','#/remaining/countries','🌍');
  h+=pbar('Notable cities',d.notableVisited.length,NOTABLE.length,'big cities, capitals & travel favorites','#/remaining/cities','🏙️');
@@ -1229,6 +1232,7 @@ routes.cat=function(seg,q){
  var st=routes.cat.st=routes.cat.st||{};var S=st[type]=st[type]||{q:'',g:'',sort:'new'};
  var list=catList(type);var DIR=type==='stadiums'?STAD:TEAMS;
  var h=catTabs(type)+'<div class="row"><h1 style="margin-right:auto">'+C.icon+' '+C.label+'</h1><a class="btn pri" href="#/catadd/'+type+'">+ Add</a></div>';
+ if(type==='food')h+='<a class="btn genbtn" href="#/gen" id="gen-open">✨ Restaurant Generator <span class="small">· picks near you, matched to your taste</span></a>';
  if(dirType)h+='<div class="seg"><button data-m="mine"'+(mode==='mine'?' class="on"':'')+'>My '+C.label.toLowerCase()+' · '+list.length+'</button><button data-m="browse"'+(mode==='browse'?' class="on"':'')+'>Browse '+DIR.length+'</button></div>';
  h+='<div class="row" style="flex-wrap:nowrap"><input type="search" id="cq" placeholder="'+(mode==='browse'?'Search '+C.label.toLowerCase()+', cities, leagues…':'Search '+C.label.toLowerCase()+'…')+'" value="'+esc(S.q)+'" autocomplete="off">'+(mode==='mine'?'<select id="cs" style="width:auto"><option value="new">Newest</option><option value="az">A–Z</option><option value="rating">Top rated</option></select>':'')+'</div>';
  if(mode==='browse')h+='<div class="chips" id="cg">'+['']. concat(groupList(DIR)).map(function(g){return '<button class="chip'+(S.g===g?' on':'')+'" data-g="'+esc(g)+'">'+(g||'All')+'</button>'}).join('')+'</div>';
@@ -1541,6 +1545,239 @@ function bindPlaceAC(kind,F){
 
 function cleanRating(v){v=+v||0;if(!(v>0))return 0;return Math.min(5,Math.round(v*2)/2)}
 function avgRating(list){var r=list.map(function(x){return +x.rating||0}).filter(function(x){return x>0});if(!r.length)return '';var a=r.reduce(function(s,x){return s+x},0)/r.length;return 'Average rating '+(Math.round(a*10)/10)+' / 5 · '+r.length+' rated'}
+
+/* ======================================================================
+   Restaurant Generator — picks nearby restaurants from OpenStreetMap that match
+   JP3's taste profile (logged restaurants, ratings, cuisines) and the city he's in.
+   Data: Overpass API (multi-mirror failover), Nominatim as last-resort fallback. No API keys.
+   ====================================================================== */
+var GEN_MIRRORS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+var GEN_GROUPS=[
+ {k:'italian',label:'Italian',tags:['italian','pizza','pasta'],words:['italian','pizza','pasta','trattoria','osteria']},
+ {k:'japanese',label:'Japanese / Sushi',tags:['japanese','sushi','ramen','izakaya'],words:['japanese','sushi','ramen','izakaya','poke']},
+ {k:'steak',label:'Steakhouse',tags:['steak_house','steak','barbecue','bbq'],words:['steak','bbq','barbecue','chophouse']},
+ {k:'seafood',label:'Seafood',tags:['seafood','fish'],words:['seafood','fish','oyster','crab','lobster']},
+ {k:'mexican',label:'Mexican / Tacos',tags:['mexican','tex-mex','taco','tacos'],words:['mexican','taco','tex-mex','cantina']},
+ {k:'med',label:'Mediterranean',tags:['mediterranean','greek','turkish','lebanese','middle_eastern','spanish','tapas'],words:['mediterranean','greek','turkish','lebanese','spanish','tapas','middle eastern']},
+ {k:'asian',label:'Asian',tags:['chinese','thai','vietnamese','korean','indian','asian','nepalese','filipino','malaysian','indonesian','dumpling'],words:['chinese','thai','vietnamese','korean','indian','asian','dumpling','noodle','curry','pho']},
+ {k:'american',label:'American',tags:['american','burger','southern','cajun','sandwich','diner'],words:['american','burger','southern','cajun','diner','sandwich']},
+ {k:'french',label:'French',tags:['french'],words:['french','bistro','brasserie']},
+ {k:'latin',label:'Latin / Caribbean',tags:['caribbean','cuban','peruvian','brazilian','latin_american','argentinian','colombian','puerto_rican','jamaican'],words:['caribbean','cuban','peruvian','brazilian','latin','argentin','jamaican','colombian']},
+ {k:'bar',label:'Cocktail / Wine Bar',tags:['wine','cocktail','wine_bar'],words:['cocktail','wine bar','speakeasy'],amen:['bar','pub','biergarten']},
+ {k:'cafe',label:'Bakery / Cafe',tags:['coffee_shop','cake','pastry','bakery','breakfast','brunch','donut','ice_cream','dessert'],words:['bakery','cafe','coffee','brunch','pastry','dessert','cream'],amen:['cafe','bakery','ice_cream']}
+];
+var GEN_GROUP={};GEN_GROUPS.forEach(function(g){GEN_GROUP[g.k]=g});
+var CHAINS=['mcdonald','starbucks','subway','burger king','wendy','taco bell','kfc','kentucky fried','pizza hut','domino','papa john','chipotle','dunkin','chick-fil-a','chick fil a','panda express','olive garden','applebee','chili\'s','chilis','tgi friday','outback steakhouse','ihop','denny\'s','dennys','waffle house','cracker barrel','buffalo wild wings','five guys','shake shack','wingstop','popeyes','sonic drive','arby','jack in the box','little caesars','papa murphy','jimmy john','jersey mike','firehouse subs','panera','qdoba','moe\'s southwest','zaxby','bojangles','culver','whataburger','in-n-out','dairy queen','baskin','cold stone','krispy kreme','tim horton','costa coffee','pret a manger','greggs','nandos','wetherspoon','pizza express','harvester','frankie','wagamama','hard rock cafe','hooters','red lobster','longhorn steakhouse','texas roadhouse','cheesecake factory','carrabba','bonefish','ruby tuesday','perkins','bob evans','steak n shake','checkers','rally\'s','church\'s chicken','captain d','long john silver','auntie anne','cinnabon','smoothie king','jamba','dutch bros','pei wei','pf chang','benihana','ruby tuesday','black bear diner','cracker barrel','first watch','keke','another broken egg','mellow mushroom','marcos pizza','hungry howie','round table pizza','smashburger','fuddruckers','bj\'s restaurant','yard house','twin peaks','miller\'s ale','walk-on','logan\'s roadhouse','golden corral','sizzler','hometown buffet','krystal','white castle','del taco','taco bueno','el pollo loco','boston market','potbelly','jason\'s deli','mcalister','schlotzsky','firehouse','which wich','blaze pizza','mod pizza','&pizza','sweetgreen','cava','tropical smoothie','planet smoothie','cold stone','marble slab','rita\'s','menchie','yogurtland','orange julius','auntie anne'];
+function genGroupsFor(text,tags,amen){
+ var out={},t=norm(text||'');
+ GEN_GROUPS.forEach(function(g){
+  var hit=false;
+  (tags||[]).forEach(function(x){x=String(x).toLowerCase().trim();if(g.tags.indexOf(x)>=0)hit=true});
+  if(!hit)g.words.forEach(function(w){if(t.indexOf(norm(w))>=0)hit=true});
+  if(!hit&&amen&&g.amen&&g.amen.indexOf(amen)>=0&&!(tags&&tags.length))hit=true;
+  if(hit)out[g.k]=1});
+ return Object.keys(out)}
+function genLoggedGroups(r){var tags=String(r.cuisine||'').split(/[;,\/]/).map(function(s){return s.trim().toLowerCase().replace(/ /g,'_')}).filter(Boolean);
+ var raw=String(r.cuisine||'').toLowerCase().split(/[;,\/]/).map(function(s){return s.trim()}).filter(Boolean);
+ var g=genGroupsFor([r.cuisine,r.name,r.dish].join(' '),raw.concat(tags),'');
+ return g}
+function genWeight(r){var x=+r.rating||0;if(!x)return 0.6;if(x>=4.5)return 3;if(x>=4)return 2.2;if(x>=3.5)return 1.2;if(x>=3)return 0.6;if(x>2.5)return 0.1;return -1.5}
+function genProfile(){
+ var rs=db.restaurants||[];var w={};var liked=[],low=0,rated=0;
+ rs.forEach(function(r){var wt=genWeight(r);if(+r.rating)rated++;if(wt<0)low++;if((+r.rating||0)>=4)liked.push(r);
+  genLoggedGroups(r).forEach(function(k){w[k]=(w[k]||0)+wt})});
+ var top=Object.keys(w).filter(function(k){return w[k]>0}).sort(function(a,b){return w[b]-w[a]});
+ return {count:rs.length,rated:rated,liked:liked,low:low,w:w,top:top}}
+function genIsChain(tags,name){if(tags.brand||tags['brand:wikidata']||tags['brand:wikipedia'])return true;var n=String(name||'').toLowerCase();return CHAINS.some(function(c){return n.indexOf(c)>=0})}
+function genRich(t){var n=0;['website','contact:website','opening_hours','description','wikipedia','wikidata','phone','outdoor_seating','reservation'].forEach(function(k){if(t[k])n++});
+ var award=Object.keys(t).some(function(k){return /michelin|award|bib_gourmand|stars:michelin/i.test(k+' '+(t[k]||''))});return {n:n,award:award}}
+function genKm(a,b,c,d){return hav(a,b,c,d)*1.60934}
+function genDistLabel(km){return km<1?Math.round(km*1000)+' m':(Math.round(km*10)/10)+' km'}
+
+/* ---------- fetching ---------- */
+async function genFetchJson(url,opt,ms){var ctl=window.AbortController?new AbortController():null;var t=setTimeout(function(){ctl&&ctl.abort()},ms||15000);
+ try{var r=await fetch(url,Object.assign({signal:ctl&&ctl.signal},opt||{}));if(!r.ok)throw new Error('HTTP '+r.status);var txt=await r.text();return JSON.parse(txt)}finally{clearTimeout(t)}}
+function genFromOverpass(el){var t=el.tags||{};var lat=el.lat!=null?el.lat:(el.center&&el.center.lat),lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
+ if(!t.name||lat==null)return null;
+ return {id:el.type[0]+el.id,name:t.name,amen:t.amenity||'',tags:t,lat:+lat,lon:+lon,cuisine:t.cuisine||'',street:[t['addr:housenumber'],t['addr:street']].filter(Boolean).join(' '),area:t['addr:suburb']||t['addr:neighbourhood']||t['addr:city']||'',hours:t.opening_hours||'',web:t.website||t['contact:website']||''}}
+function genFromNominatim(x){var t=x.extratags||{},a=x.address||{};if(!x.name)return null;
+ return {id:'n'+(x.osm_id||x.place_id),name:x.name,amen:x.type||'',tags:t,lat:+x.lat,lon:+x.lon,cuisine:t.cuisine||'',street:[a.house_number,a.road].filter(Boolean).join(' '),area:a.suburb||a.neighbourhood||a.city||a.town||'',hours:t.opening_hours||'',web:t.website||''}}
+var genCache={};
+async function genFetchNearby(lat,lon,radiusKm,onStatus){
+ var ck=[lat.toFixed(3),lon.toFixed(3),radiusKm].join(',');if(genCache[ck]&&Date.now()-genCache[ck].t<30*60000)return genCache[ck];
+ var m=Math.round(radiusKm*1000);
+ var q='[out:json][timeout:25];nwr(around:'+m+','+lat.toFixed(5)+','+lon.toFixed(5)+')[amenity~"^(restaurant|cafe|bar|pub|fast_food|biergarten|ice_cream|food_court)$"][name];out center tags;';
+ // Query all mirrors in parallel (hedged: the next starts if the previous hasn't answered in 2.5 s)
+ // and take the first valid JSON answer, so one slow/broken mirror never stalls the phone.
+ var res=await new Promise(function(resolve){
+  var pending=GEN_MIRRORS.length,done=false,started=0,timers=[],fbStarted=false;
+  function finish(v){if(done)return;done=true;timers.forEach(clearTimeout);resolve(v)}
+  function fail(){pending--;if(pending<=0){if(fbStarted)pendingFb();else finish(null)}}
+  var fbDone=false;function pendingFb(){if(fbDone)finish(null)}
+  function startNext(){if(done||started>=GEN_MIRRORS.length)return;var url=GEN_MIRRORS[started++];
+   if(started<GEN_MIRRORS.length)timers.push(setTimeout(startNext,2500));
+   genFetchJson(url,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}},16000).then(function(j){
+    if(j&&Array.isArray(j.elements)){var list=j.elements.map(genFromOverpass).filter(Boolean);if(list.length){finish({list:list,src:'OpenStreetMap (Overpass)',t:Date.now()});return}}
+    fail()}).catch(fail)}
+  startNext();
+  // If no map server has answered within 7 s, start the backup search alongside them.
+  timers.push(setTimeout(function(){if(done)return;fbStarted=true;if(onStatus)onStatus('Map servers are slow — trying a backup search too…');
+   genNominatimNearby(lat,lon,radiusKm).then(function(r){fbDone=true;if(r.list.length)finish(r);else if(pending<=0)finish(null)}).catch(function(){fbDone=true;if(pending<=0)finish(null)})},7000))});
+ if(res){genCache[ck]=res;return res}
+ if(onStatus)onStatus('Map servers are busy — trying a backup search…');
+ try{var res2=await genNominatimNearby(lat,lon,radiusKm);if(res2.list.length)genCache[ck]=res2;return res2}
+ catch(e){throw new Error('Couldn\'t load nearby restaurants right now. Check your connection and try again.')}}
+async function genNominatimNearby(lat,lon,radiusKm){
+ var dLat=radiusKm/111,dLon=radiusKm/(111*Math.max(0.2,Math.cos(lat*Math.PI/180)));
+ var vb=(lon-dLon)+','+(lat+dLat)+','+(lon+dLon)+','+(lat-dLat);var all=[],seen={};
+ var qs=['restaurant','cafe'];
+ for(var k=0;k<qs.length;k++){var r=await genFetchJson('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&limit=50&bounded=1&viewbox='+vb+'&q='+qs[k],{},15000);
+  (r||[]).forEach(function(x){var p=genFromNominatim(x);if(p&&!seen[p.id]){seen[p.id]=1;all.push(p)}});if(k<qs.length-1)await sleep(1100)}
+ return {list:all,src:'OpenStreetMap (Nominatim backup)',t:Date.now(),fallback:true}}
+
+/* ---------- ranking ---------- */
+function genRank(list,o){
+ var prof=o.prof,city=o.city,radius=o.radius;
+ var weights={};
+ if(o.mode==='pick'&&o.picked.length){o.picked.forEach(function(id){var r=db.restaurants.find(function(x){return x.id===id});if(r)genLoggedGroups(r).forEach(function(k){weights[k]=(weights[k]||0)+Math.max(1,genWeight(r))})})}
+ else weights=Object.assign({},prof.w);
+ var maxW=Math.max.apply(null,[1].concat(Object.keys(weights).map(function(k){return weights[k]})));
+ var sel=o.cuisines||[];
+ var loggedNames={};db.restaurants.forEach(function(r){loggedNames[norm(r.name)]=1});
+ var out=[];
+ list.forEach(function(p){
+  var km=genKm(city.lat,city.lon,p.lat,p.lon);if(km>radius*1.05)return;
+  if(o.hideLogged&&loggedNames[norm(p.name)])return;
+  var chain=genIsChain(p.tags,p.name);
+  if(o.skipChains&&(chain||p.amen==='fast_food'))return;
+  var tags=String(p.cuisine||'').toLowerCase().split(/[;,]/).map(function(s){return s.trim()}).filter(Boolean);
+  var groups=genGroupsFor(p.name+' '+p.cuisine,tags,p.amen);
+  if(sel.length&&!sel.some(function(k){return groups.indexOf(k)>=0}))return;
+  var taste=0,matched=[];
+  groups.forEach(function(k){var w=weights[k]||0;if(w>0){taste+=w/maxW;matched.push(k)}else if(w<0)taste+=w/maxW});
+  taste=Math.min(1.5,taste);
+  var selBonus=sel.length?1:0;
+  var rich=genRich(p.tags);
+  var score=taste*5+selBonus*2+(o.skipChains&&!chain?1:0)+(chain?-2:0)+Math.min(rich.n,4)*0.35+(rich.award?2:0)+(p.amen==='restaurant'?0.6:0)+(1-Math.min(1,km/radius))*1.5;
+  var why=[];
+  if(matched.length){var best=matched[0];var src=null;
+   var pool=(o.mode==='pick'&&o.picked.length)?db.restaurants.filter(function(r){return o.picked.indexOf(r.id)>=0}):db.restaurants;
+   pool.forEach(function(r){if(genLoggedGroups(r).indexOf(best)>=0&&(!src||(+r.rating||0)>(+src.rating||0)))src=r});
+   why.push('Matches your '+(src&&src.rating?src.rating+'★ ':'')+GEN_GROUP[best].label+' picks'+(src?' like '+src.name:''))}
+  else if(sel.length)why.push(sel.map(function(k){return GEN_GROUP[k].label}).filter(function(l,i,a){return groups.indexOf(sel[i])>=0||true}).slice(0,1).join('')+' pick');
+  if(!chain&&o.skipChains)why.push('Independent spot');else if(chain)why.push('Chain');
+  if(rich.award)why.push('Award-listed');
+  if(km<1.5)why.push('Close by');
+  out.push(Object.assign({},p,{km:km,score:score,groups:groups,chain:chain,why:why.join(' · ')||'Nearby spot'}))});
+ out.sort(function(a,b){return b.score-a.score||a.km-b.km});
+ // de-dup same name
+ var seen={},res=[];out.forEach(function(p){var k=norm(p.name);if(seen[k])return;seen[k]=1;res.push(p)});
+ return res}
+
+/* ---------- state & UI ---------- */
+var GEN={city:null,exact:null,radius:15,mode:'match',picked:[],cuisines:[],skipChains:true,hideLogged:true,results:null,pool:[],shown:[],skipped:{},surprise:null,msg:'',busy:false,src:''};
+function genRecentCities(){var seen={},out=[];
+ var all=[];db.restaurants.forEach(function(r){if(r.city)all.push(r.city)});db.cities.forEach(function(c){all.push(c)});db.hotels.forEach(function(h){if(h.city)all.push(h.city)});
+ (db.prefs.homeAreas||[]).forEach(function(a){all.push({key:'home|'+norm(a.name),name:a.name,cc:'',lat:a.lat,lon:a.lon,home:true})});
+ all.forEach(function(c){if(!c||c.lat==null)return;var k=norm(c.name)+'|'+(c.cc||'');if(seen[k])return;seen[k]=1;out.push(c)});
+ return out.slice(0,8)}
+function genCityName(c){return c?(c.name+(c.cc=== 'US'&&c.adm?', '+c.adm:'')):'your area'}
+routes.gen=function(){
+ var prof=genProfile();if(!GEN.city){var rc=genRecentCities();if(rc.length)GEN.city=rc[0]}
+ var h='<p><a class="linkbtn" href="#/cat/food">← Restaurants</a></p><div class="row"><h1 style="margin-right:auto">✨ Restaurant Generator</h1></div>';
+ h+='<div class="panel"><label class="f">Where are you?</label><div class="row" style="flex-wrap:nowrap"><div class="ac" style="flex:1"><input type="text" id="g-city" autocomplete="off" placeholder="Type a city or town" value="'+esc(GEN.city?(GEN.exact?'📍 Near me · ':'')+cityLabel(GEN.city)||GEN.city.name:'')+'"></div><button class="btn sm" id="g-loc" title="Use my location">📍 Use my location</button></div>';
+ h+='<div class="tiny muted" id="g-locmsg" style="margin-top:4px">'+esc(GEN.msg)+'</div>';
+ var rec=genRecentCities();if(rec.length)h+='<div class="chips" id="g-recent">'+rec.map(function(c,i){return '<button class="chip'+(GEN.city&&GEN.city.name===c.name&&!GEN.exact?' on':'')+'" data-rc="'+i+'">'+esc(c.name)+'</button>'}).join('')+'</div>';
+ h+='<label class="f">Search radius</label><div class="chips" id="g-radius">'+[5,10,15,30].map(function(k){return '<button class="chip'+(GEN.radius===k?' on':'')+'" data-r="'+k+'">'+k+' km</button>'}).join('')+'</div></div>';
+ // taste
+ h+='<div class="panel"><label class="f" style="margin-top:0">What should it match?</label>';
+ if(prof.count){
+  h+='<div class="seg"><button data-m="match"'+(GEN.mode==='match'?' class="on"':'')+'>Match my favorites</button><button data-m="pick"'+(GEN.mode==='pick'?' class="on"':'')+'>Like specific restaurants</button></div>';
+  if(GEN.mode==='match'){
+   h+='<p class="small muted" style="margin:4px 0">Based on '+prof.count+' logged restaurant'+(prof.count===1?'':'s')+(prof.liked.length?', '+prof.liked.length+' rated 4★+':'')+'. '+(prof.top.length?'Top tastes: <b>'+prof.top.slice(0,4).map(function(k){return esc(GEN_GROUP[k].label)}).join('</b>, <b>')+'</b>.':'No clear cuisine favorites yet — pick cuisines below to steer it.')+(prof.low?' '+prof.low+' low-rated spot'+(prof.low>1?'s':'')+' counted against similar places.':'')+'</p>';
+  }else{
+   h+='<p class="small muted" style="margin:4px 0">Tap the restaurants you want more places like:</p><div class="chips" id="g-pick">'+db.restaurants.map(function(r){return '<button class="chip'+(GEN.picked.indexOf(r.id)>=0?' on':'')+'" data-p="'+esc(r.id)+'">'+esc(r.name)+(r.rating?' · '+r.rating+'★':'')+'</button>'}).join('')+'</div>';
+  }
+ }else h+='<p class="small muted" style="margin:4px 0">You haven\'t logged any restaurants yet, so pick the cuisines you feel like below. Once you log a few, it learns your taste automatically.</p>';
+ h+='<label class="f">Cuisine / vibe (optional)</label><div class="chips" id="g-cui">'+GEN_GROUPS.map(function(g){return '<button class="chip'+(GEN.cuisines.indexOf(g.k)>=0?' on':'')+'" data-c="'+g.k+'">'+g.label+'</button>'}).join('')+'</div>';
+ h+='<label class="check" style="border:0;padding:8px 0 0"><input type="checkbox" id="g-chains"'+(GEN.skipChains?' checked':'')+'><div>Skip chains / prefer unique spots</div></label>';
+ h+='<label class="check" style="border:0;padding:8px 0 0"><input type="checkbox" id="g-hide"'+(GEN.hideLogged?' checked':'')+'><div>Hide places I\'ve already logged</div></label>';
+ h+='<button class="btn pri" id="g-go" style="width:100%;margin-top:12px"'+(GEN.busy?' disabled':'')+'>'+(GEN.busy?'Finding picks…':'✨ Generate picks')+'</button><div class="tiny muted" id="g-status" style="margin-top:6px"></div></div>';
+ h+='<div id="g-results"></div>';
+ app.innerHTML=h;
+ genBindRecent(rec);genRenderResults();
+ cityAC($('#g-city'),function(it){GEN.city=it.city;GEN.exact=null;GEN.results=null;$('#g-city').value=cityLabel(it.city);routes.gen()});
+ $$('#g-recent [data-rc]').forEach(function(b){b.onclick=function(){GEN.city=rec[+b.getAttribute('data-rc')];GEN.exact=null;GEN.results=null;routes.gen()}});
+ $$('#g-radius [data-r]').forEach(function(b){b.onclick=function(){GEN.radius=+b.getAttribute('data-r');$$('#g-radius [data-r]').forEach(function(x){x.classList.toggle('on',x===b)});if(GEN.results)genRun(true)}});
+ $$('.seg [data-m]',app).forEach(function(b){b.onclick=function(){GEN.mode=b.getAttribute('data-m');routes.gen()}});
+ $$('#g-pick [data-p]').forEach(function(b){b.onclick=function(){var id=b.getAttribute('data-p');var i=GEN.picked.indexOf(id);if(i>=0)GEN.picked.splice(i,1);else GEN.picked.push(id);b.classList.toggle('on',i<0);if(GEN.results)genReRank()}});
+ $$('#g-cui [data-c]').forEach(function(b){b.onclick=function(){var k=b.getAttribute('data-c');var i=GEN.cuisines.indexOf(k);if(i>=0)GEN.cuisines.splice(i,1);else GEN.cuisines.push(k);b.classList.toggle('on',i<0);if(GEN.results)genReRank()}});
+ $('#g-chains').onchange=function(){GEN.skipChains=this.checked;if(GEN.results)genReRank()};
+ $('#g-hide').onchange=function(){GEN.hideLogged=this.checked;if(GEN.results)genReRank()};
+ $('#g-loc').onclick=genLocate;
+ $('#g-go').onclick=function(){genRun(false)};
+};
+function genBindRecent(){}
+function genLocate(){
+ var msg=$('#g-locmsg');
+ if(!navigator.geolocation){msg.textContent='Location isn\'t available in this browser — type a city instead.';return}
+ msg.textContent='Finding your location…';
+ navigator.geolocation.getCurrentPosition(async function(pos){
+  var lat=pos.coords.latitude,lon=pos.coords.longitude;
+  msg.textContent='Looking up your city…';
+  var c=nearestCity(lat,lon,40),rg=null;
+  try{rg=await reverseGeocode(lat,lon)}catch(e){}
+  var city;
+  if(c&&(!rg||!rg.name||norm(rg.name)===norm(c.name)||hav(lat,lon,c.lat,c.lon)<25))city=cityObj(c);
+  else if(rg&&rg.name){var f=findCity(rg.name,rg.cc,rg.adm);city=(f&&hav(lat,lon,f.lat,f.lon)<40)?cityObj(f):{key:norm(rg.name)+'|'+(rg.cc||''),name:rg.name,cc:rg.cc||'',adm:rg.adm||'',lat:lat,lon:lon}}
+  else city=c?cityObj(c):{key:'here',name:'My location',cc:'',adm:'',lat:lat,lon:lon};
+  GEN.city={key:city.key,name:city.name,cc:city.cc,adm:city.adm,lat:lat,lon:lon,label:city.name};GEN.exact=true;GEN.results=null;
+  GEN.msg='Using your exact location'+(city.name?' near '+city.name:'')+'.';
+  routes.gen();
+ },function(err){msg.textContent=(err&&err.code===1?'Location permission was denied. ':'Couldn\'t get your location. ')+'Type a city above instead.';},{enableHighAccuracy:false,timeout:12000,maximumAge:300000})}
+function genOpts(){return {prof:genProfile(),city:GEN.city,radius:GEN.radius,mode:GEN.mode,picked:GEN.picked,cuisines:GEN.cuisines,skipChains:GEN.skipChains,hideLogged:GEN.hideLogged}}
+async function genRun(keepCity){
+ if(!GEN.city||GEN.city.lat==null){var t=($('#g-city')||{}).value;if(t&&t.trim()&&!GEN.exact){var rc=await resolveCity(t.trim());if(rc)GEN.city=rc}
+  if(!GEN.city||GEN.city.lat==null){toast('Choose a city or use your location first');return}}
+ if(GEN.mode==='pick'&&!GEN.picked.length&&genProfile().count){toast('Pick at least one restaurant, or switch to "Match my favorites"');return}
+ GEN.busy=true;var go=$('#g-go');if(go){go.disabled=true;go.textContent='Finding picks…'}
+ var st=$('#g-status');
+ try{var r=await genFetchNearby(GEN.city.lat,GEN.city.lon,GEN.radius,function(s){if(st)st.textContent=s});
+  GEN.pool=r.list;GEN.src=r.src;GEN.results=true;GEN.skipped={};GEN.surprise=null;GEN.shown=[];
+  genReRank();if(st)st.textContent=r.list.length+' places found · '+r.src+(r.fallback?' — fewer details than usual':'');
+ }catch(e){if(st)st.textContent=e.message||'Something went wrong.'}
+ GEN.busy=false;if(go){go.disabled=false;go.textContent='✨ Generate picks'}}
+function genReRank(){GEN.ranked=genRank(GEN.pool,genOpts()).filter(function(p){return !GEN.skipped[p.id]});GEN.shown=GEN.ranked.slice(0,7);genRenderResults()}
+function genMapsUrl(p){return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+' '+(p.street?p.street+' ':'')+(GEN.city?genCityName(GEN.city):''))}
+function genCard(p,i,surprise){
+ var cui=p.cuisine?p.cuisine.split(/[;,]/).map(function(s){return titleCase(s.trim())}).join(', '):(p.amen?titleCase(p.amen.replace('_',' ')):'' );
+ var addr=[p.street,p.area].filter(Boolean).join(', ');
+ return '<div class="item gen-card" data-gid="'+esc(p.id)+'" style="align-items:flex-start;'+(surprise?'border-color:var(--gold)':'')+'"><div style="font-size:24px;flex:0 0 30px;text-align:center">'+(surprise?'🎲':'🍽️')+'</div><div class="bd"><div class="t">'+esc(p.name)+'</div><div class="s">'+esc([cui,addr,genDistLabel(p.km)].filter(Boolean).join(' · '))+'</div><div class="s" style="color:#cfd5e3">💡 '+esc(p.why)+'</div>'+(p.hours?'<div class="s">🕒 '+esc(p.hours)+'</div>':'')+'<div class="row" style="margin-top:6px"><a class="btn sm" target="_blank" rel="noopener" href="'+esc(genMapsUrl(p))+'">Maps / Reviews</a>'+(p.web&&/^https?:/i.test(p.web)?'<a class="btn sm" target="_blank" rel="noopener" href="'+esc(p.web)+'">Website</a>':'')+'<button class="btn sm ok" data-log="'+esc(p.id)+'">+ Log Restaurant</button>'+(surprise?'<button class="btn sm" data-reroll="1">🎲 Re-roll</button>':'<button class="btn sm" data-skip="'+esc(p.id)+'">Skip</button>')+'</div></div></div>'}
+function genRenderResults(){
+ var box=$('#g-results');if(!box)return;
+ if(!GEN.results){box.innerHTML='';return}
+ var h='';
+ if(GEN.surprise)h+='<h2>🎲 Your surprise pick</h2><div class="list">'+genCard(GEN.surprise,0,true)+'</div>';
+ h+='<div class="row"><h2 style="margin-right:auto">Top picks'+(GEN.city?' near '+esc(genCityName(GEN.city)):'')+'</h2>'+(GEN.shown.length?'<button class="btn sm" id="g-surprise">🎲 Surprise Me</button>':'')+'</div>';
+ h+=GEN.shown.length?'<div class="list" id="g-list">'+GEN.shown.map(function(p,i){return genCard(p,i)}).join('')+'</div>':'<div class="empty">No matches with these filters. Try a bigger radius, fewer cuisine filters, or allow chains.</div>';
+ box.innerHTML=h;
+ var s=$('#g-surprise');if(s)s.onclick=genSurprise;
+ $$('[data-reroll]',box).forEach(function(b){b.onclick=genSurprise});
+ $$('[data-skip]',box).forEach(function(b){b.onclick=function(){var id=b.getAttribute('data-skip');GEN.skipped[id]=1;var next=GEN.ranked.filter(function(p){return !GEN.skipped[p.id]&&!GEN.shown.some(function(s){return s.id===p.id})})[0];
+   var i=GEN.shown.findIndex(function(p){return p.id===id});if(i>=0){if(next)GEN.shown[i]=next;else GEN.shown.splice(i,1)}
+   if(GEN.surprise&&GEN.surprise.id===id)GEN.surprise=null;genRenderResults()}});
+ $$('[data-log]',box).forEach(function(b){b.onclick=function(){genLog(b.getAttribute('data-log'))}});
+}
+function genSurprise(){var pool=GEN.shown.length?GEN.shown:GEN.ranked.slice(0,7);if(!pool.length)return;var top=pool.slice(0,Math.min(5,pool.length));var pick=top[Math.floor(Math.random()*top.length)];
+ if(GEN.surprise&&top.length>1){var n=0;while(pick.id===GEN.surprise.id&&n++<10)pick=top[Math.floor(Math.random()*top.length)]}
+ GEN.surprise=pick;genRenderResults();var el=$('#g-results');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'start'})}
+function genFind(id){var all=(GEN.ranked||[]).concat(GEN.shown||[]);if(GEN.surprise)all.push(GEN.surprise);return all.find(function(p){return p.id===id})}
+function genLog(id){var p=genFind(id);if(!p)return;
+ if(db.restaurants.some(function(r){return norm(r.name)===norm(p.name)})){toast('Already in your restaurants');return}
+ var c=null;if(GEN.city){c={key:GEN.city.key||norm(GEN.city.name)+'|'+(GEN.city.cc||''),name:GEN.city.name,cc:GEN.city.cc||'',adm:GEN.city.adm||'',lat:GEN.city.lat,lon:GEN.city.lon}}
+ var cui=p.cuisine?p.cuisine.split(/[;,]/).map(function(s){return titleCase(s.trim())}).join(', '):(p.groups&&p.groups.length?GEN_GROUP[p.groups[0]].label:'');
+ var it={id:uid(),name:p.name,city:c,lat:p.lat,lon:p.lon,cuisine:cui,date:new Date().toISOString().slice(0,10),year:'',rating:0,dish:'',note:'',added:isoNow()};
+ db.restaurants.push(it);save();toast('🍽️ Logged '+p.name+' — add your rating');location.hash='#/catedit/food/'+it.id}
 
 /* ======================================================================
    Device sync — end-to-end encrypted, reusing the Family Wish List relay layer (syncnet.js):
